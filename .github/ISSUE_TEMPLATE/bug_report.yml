@@ -1,0 +1,52 @@
+name: Bug report
+description: Report unexpected behavior in the exchange, stockroom scanner, API, or CLI.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve SpareGrid. Use `example.org` sample contacts and **leave browser workspace keys (`X-Workspace-Key`) out of screenshots and logs**.
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Briefly describe the bug and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Start with `DB_PATH=:memory: npm start`
+        2. Open ...
+        3. Click ...
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected area
+      options:
+        - Exchange UI / Filters
+        - Stockroom & OCR scanner
+        - Alternative offers & repair leads
+        - CSV / TSV import or review CLI
+        - API / SQLite server
+        - Documentation
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Node.js version, OS, browser, screen size, input method, and reduced-motion preference.
+      placeholder: "Node 22.x · Windows 11 · Chrome · 1440x900 · mouse · motion: default"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Console / server output
+      render: text

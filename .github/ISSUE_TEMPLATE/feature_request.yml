@@ -1,0 +1,24 @@
+name: Feature request
+description: Suggest an improvement to SpareGrid workflows, accessibility, or documentation.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or workflow need
+      description: What industrial maintenance, supplier, or stockroom problem would this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the behavior, UI flow, API change, or doc update you have in mind.
+    validations:
+      required: true
+  - type: textarea
+    id: constraints
+    attributes:
+      label: Alternatives or constraints
+      description: Mention any offline, zero-API-key, accessibility, or pilot-boundary considerations.
