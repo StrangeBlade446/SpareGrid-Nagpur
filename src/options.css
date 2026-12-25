@@ -1,0 +1,88 @@
+.sg-options {
+  border-top: 1px solid var(--line);
+  padding: 16px 0 2px;
+  overflow-wrap: anywhere;
+}
+.sg-options h3,
+.sg-options summary,
+.sg-map {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 1rem;
+  font-weight: 700;
+}
+.sg-options summary {
+  cursor: pointer;
+  list-style: none;
+}
+.sg-options summary::after {
+  content: '+';
+  margin-left: auto;
+  font-size: 1.25rem;
+}
+.sg-options[open] summary::after {
+  content: '−';
+}
+.sg-options svg {
+  color: var(--orange);
+  flex-shrink: 0;
+}
+.sg-options .hint {
+  margin: 10px 0;
+}
+.sg-option {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  text-align: left;
+  background: #fffaf5;
+  border: 1px solid #eddac8;
+  border-radius: 12px;
+  padding: 14px;
+  margin: 9px 0;
+  color: #212628;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.sg-option span,
+.sg-option small {
+  font-size: 0.83rem;
+  line-height: 1.45;
+  color: #565755;
+}
+.sg-option small {
+  font-weight: 600;
+  color: #96451b;
+}
+.sg-option div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
+.sg-options a {
+  font-size: 0.85rem;
+  color: #923800;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  padding: 5px 0;
+}
+button.sg-option:hover {
+  border-color: var(--orange);
+}
+.sg-repairs .sg-option {
+  background: #f7f9f8;
+  border-color: var(--line);
+}
+.sg-repairs .sg-option small,
+.sg-repairs a {
+  color: #16584c;
+}
+.sg-alt {
+  padding: 12px;
+  border-left: 3px solid var(--orange);
+  background: #fff6ed;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
