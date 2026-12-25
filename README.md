@@ -201,6 +201,12 @@ node scripts/review-stock.mjs examples/stock.csv
 - Run one application instance per SQLite file. Back up the database with SQLite-aware tools. No API keys or external media services are required.
 - This checkout is the portable Node edition. A private hosted edition can use the same React UI and exchange logic with managed SQL storage.
 
+### Vercel demo deployment
+
+The repository also includes `vercel.json`, `scripts/copy-ocr.mjs`, and serverless Web API handlers under `api/` (`api/exchange.ts`, `api/stockroom.ts`) so it can deploy directly to Vercel with local in-browser Tesseract.js OCR assets bundled into `dist/ocr/`.
+
+> **Note:** On Vercel, the default adapter uses ephemeral `/tmp/sparegrid.sqlite` storage (no external database required). Data resets on serverless cold starts and is not shared across scaled instances. For a durable multi-user pilot, swap `api/_db.ts` to a persistent database (such as Turso/libSQL or Neon Postgres) or deploy `server.mjs` on a Node host with a persistent volume. Optional Ollama vision (`SPAREGRID_VISION_MODEL`) only runs where Ollama is reachable on `127.0.0.1:11434`.
+
 ## Pilot boundaries
 
 - The portable app uses a browser-held random key. Only its digest is stored on the server. Bookmarks and location preferences are device-local. Losing browser storage loses management access to guest posts.

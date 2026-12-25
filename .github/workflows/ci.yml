@@ -44,7 +44,7 @@ jobs:
         run: npm test
 
       - name: Build production bundle
-        run: npm run build
+        run: npm run build && node scripts/copy-ocr.mjs
 
       - name: Verify stock preview CLI
         run: |
