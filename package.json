@@ -1,0 +1,52 @@
+{
+  "name": "sparegrid-nagpur",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Industrial spare parts exchange, label-scanning stockroom register, alternative offers, and nearby repair leads for Nagpur.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/StrangeBlade446/SpareGrid-Nagpur.git"
+  },
+  "bugs": {
+    "url": "https://github.com/StrangeBlade446/SpareGrid-Nagpur/issues"
+  },
+  "homepage": "https://github.com/StrangeBlade446/SpareGrid-Nagpur#readme",
+  "keywords": [
+    "spare-parts",
+    "inventory",
+    "nagpur",
+    "maintenance",
+    "sqlite",
+    "ocr",
+    "tesseract",
+    "react",
+    "vite"
+  ],
+  "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "dev": "node server.mjs --dev",
+    "check": "tsc --noEmit",
+    "build": "npm run check && vite build",
+    "start": "node server.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "@tesseract.js-data/eng": "^1.0.0",
+    "lucide-react": "1.31.0",
+    "react": "19.2.6",
+    "react-dom": "19.2.6",
+    "tesseract.js": "^6.0.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.19",
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "typescript": "5.9.3",
+    "vite": "8.4.4"
+  }
+}
