@@ -1,7 +1,8 @@
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import type { Database, Query } from '../src/service.ts';
+// Ensures Vercel's file tracer bundles zod alongside the type-stripped src/*.ts modules.
+import 'zod';
 
 // Kept in sync with schema.sql and stockroom.sql so serverless bundling never relies on runtime file paths.
 const exchangeSchema = `
@@ -43,13 +44,13 @@ CREATE TABLE IF NOT EXISTS stockroom (
 CREATE INDEX IF NOT EXISTS stockroom_by_owner ON stockroom (owner, verified DESC);
 `;
 
-let instance: Database | null = null;
+let instance = null;
 
 /**
  * Ephemeral SQLite adapter for Vercel serverless demos.
  * Uses /tmp/sparegrid.sqlite by default (resets on cold starts and is not shared across scaled instances).
  */
-export function getDatabase(): Database {
+export function getDatabase() {
   if (instance) return instance;
 
   const dbPath = process.env.DB_PATH || '/tmp/sparegrid.sqlite';
@@ -60,7 +61,7 @@ export function getDatabase(): Database {
   const db = new DatabaseSync(dbPath);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000;');
 
-  const versionRow = db.prepare('PRAGMA user_version').get() as { user_version: number } | undefined;
+  const versionRow = db.prepare('PRAGMA user_version').get();
   if (!versionRow?.user_version) {
     db.exec('BEGIN IMMEDIATE');
     db.exec(exchangeSchema);
@@ -69,10 +70,10 @@ export function getDatabase(): Database {
   db.exec(stockroomSchema);
 
   instance = {
-    async read<T>([sql, ...params]: Query): Promise<T[]> {
-      return db.prepare(sql).all(...params) as T[];
+    async read([sql, ...params]) {
+      return db.prepare(sql).all(...params);
     },
-    async write(queries: Query[]): Promise<number> {
+    async write(queries) {
       db.exec('BEGIN IMMEDIATE');
       try {
         let changes = 0;
@@ -91,11 +92,7 @@ export function getDatabase(): Database {
   return instance;
 }
 
-export async function withBodyLimit(
-  req: Request,
-  maxBytes: number,
-  run: (request: Request) => Promise<Response>,
-): Promise<Response> {
+export async function withBodyLimit(req, maxBytes, run) {
   const declared = Number(req.headers.get('content-length') || 0);
   if (declared > maxBytes) {
     return new Response(null, { status: 413 });

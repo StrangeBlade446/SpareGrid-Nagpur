@@ -1,9 +1,9 @@
 import { stockroom } from '../src/stockService.ts';
-import { getDatabase, withBodyLimit } from './_db.ts';
+import { getDatabase, withBodyLimit } from './_db.mjs';
 
 const MAX_BYTES = 3_100_000;
 
-async function handle(req: Request): Promise<Response> {
+async function handle(req) {
   try {
     return await withBodyLimit(req, MAX_BYTES, (bounded) =>
       stockroom(bounded, getDatabase(), process.env.SPAREGRID_VISION_MODEL),

@@ -1,9 +1,9 @@
 import { exchange } from '../src/service.ts';
-import { getDatabase, withBodyLimit } from './_db.ts';
+import { getDatabase, withBodyLimit } from './_db.mjs';
 
 const MAX_BYTES = 150_000;
 
-async function handle(req: Request): Promise<Response> {
+async function handle(req) {
   try {
     return await withBodyLimit(req, MAX_BYTES, (bounded) => exchange(bounded, getDatabase()));
   } catch (err) {

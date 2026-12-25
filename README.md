@@ -203,9 +203,9 @@ node scripts/review-stock.mjs examples/stock.csv
 
 ### Vercel demo deployment
 
-The repository also includes `vercel.json`, `scripts/copy-ocr.mjs`, and serverless Web API handlers under `api/` (`api/exchange.ts`, `api/stockroom.ts`) so it can deploy directly to Vercel with local in-browser Tesseract.js OCR assets bundled into `dist/ocr/`.
+The repository also includes `vercel.json`, `scripts/copy-ocr.mjs`, and serverless Web API handlers under `api/` (`api/exchange.mjs`, `api/stockroom.mjs`) so it can deploy directly to Vercel with local in-browser Tesseract.js OCR assets bundled into `dist/ocr/`.
 
-> **Note:** On Vercel, the default adapter uses ephemeral `/tmp/sparegrid.sqlite` storage (no external database required). Data resets on serverless cold starts and is not shared across scaled instances. For a durable multi-user pilot, swap `api/_db.ts` to a persistent database (such as Turso/libSQL or Neon Postgres) or deploy `server.mjs` on a Node host with a persistent volume. Optional Ollama vision (`SPAREGRID_VISION_MODEL`) only runs where Ollama is reachable on `127.0.0.1:11434`.
+> **Note:** On Vercel, the default adapter uses ephemeral `/tmp/sparegrid.sqlite` storage (no external database required). Data resets on serverless cold starts and is not shared across scaled instances. For a durable multi-user pilot, swap `api/_db.mjs` to a persistent database (such as Turso/libSQL or Neon Postgres) or deploy `server.mjs` on a Node host with a persistent volume. Optional Ollama vision (`SPAREGRID_VISION_MODEL`) only runs where Ollama is reachable on `127.0.0.1:11434`.
 
 ## Pilot boundaries
 
