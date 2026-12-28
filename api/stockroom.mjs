@@ -1,13 +1,22 @@
 import { stockroom } from '../src/stockService.ts';
-import { getDatabase, withBodyLimit } from './_db.mjs';
+import { sessionAccount } from '../src/accounts.ts';
+import { checkRateLimit, getDatabase, withBodyLimit } from './_db.mjs';
 
 const MAX_BYTES = 3_100_000;
 
 async function handle(req) {
   try {
-    return await withBodyLimit(req, MAX_BYTES, (bounded) =>
-      stockroom(bounded, getDatabase(), process.env.SPAREGRID_VISION_MODEL),
+    const limited = checkRateLimit(
+      req,
+      req.method === 'POST' ? 'sr-w' : 'sr-r',
+      req.method === 'POST' ? 30 : 120,
     );
+    if (limited) return limited;
+    return await withBodyLimit(req, MAX_BYTES, async (bounded) => {
+      const db = getDatabase();
+      const session = await sessionAccount(bounded, db);
+      return stockroom(bounded, db, process.env.SPAREGRID_VISION_MODEL, session?.account.id);
+    });
   } catch (err) {
     console.error('Stockroom request failed', err instanceof Error ? err.name : 'UnknownError');
     return Response.json({ error: 'Request failed.' }, { status: 500 });

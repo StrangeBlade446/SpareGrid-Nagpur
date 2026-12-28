@@ -55,12 +55,21 @@ const qtyLabel =
 const known = samples.map((s) => ({ ...s, normalized: fold(s.code) }));
 const nameLabel =
   /\b(bearings?|belts?|valves?|sensors?|switch(?:es)?|gears?|contactors?|relays?|motors?|chains?|cylinders?|couplings?|gaskets?|washers?|flanges?|bolts?|filters?|fuses?|pumps?|pulleys?|seals?)\b/i;
+const unitTokenRx =
+  /^(?:[X×]\d+|\d+(?:\.\d+)?(?:MM|CM|M|IN|INCH|VAC|VDC|V|HZ|KW|HP|RPM|AMP|A|W|BAR|PSI|KG|GM|G|ML|L|OHM|UF|PCS|UNITS|PIECES|QTY))$/;
+const dimensionRx =
+  /\b\d+(?:\.\d+)?\s*[x×]\s*\d+(?:\.\d+)?(?:\s*[x×]\s*\d+(?:\.\d+)?)?\s*(?:mm|cm|m|in|inch)?\b/gi;
+const strayAxisRx = /\b[x×]\s*\d+(?:\.\d+)?\s*(?:mm|cm|m|in|inch)?\b/gi;
 function codeFor(text: string) {
   // Join a split seal suffix only when the label has a bearing-style number.
   text = text.replace(/\b([0-9]{4})\s*[- ]\s*(2RS|RS|2Z|ZZ|C3)\b/gi, '$1-$2');
   const label = text.match(idLabel)?.[1];
   if (label) return label.toUpperCase();
-  const cleaned = text.replace(locationLabel, ' ').replace(qtyLabel, ' ');
+  const cleaned = text
+    .replace(locationLabel, ' ')
+    .replace(qtyLabel, ' ')
+    .replace(dimensionRx, ' ')
+    .replace(strayAxisRx, ' ');
   const lookup = known.find(
     (s) =>
       fold(cleaned).includes(s.normalized) &&
@@ -72,7 +81,7 @@ function codeFor(text: string) {
   const token = cleaned
     .toUpperCase()
     .match(/\b(?:[A-Z]{1,6}[-/]?\d{1,6}[A-Z0-9./-]*|\d{4,6}(?:-?[A-Z][A-Z0-9-]*)?)\b/g)
-    ?.find((t) => !/^\d+(?:MM|VAC|VDC|HZ|KW|RPM)$/.test(t));
+    ?.find((t) => !unitTokenRx.test(t));
   return lookup?.code || token || '';
 }
 function readGroup(lines: Line[], code: string, shared: string, source: Source): Candidate {

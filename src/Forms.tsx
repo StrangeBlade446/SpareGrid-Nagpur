@@ -1,7 +1,22 @@
-import { Alternatives, Repairs } from './Options';
+import { Alternatives, Repairs } from './RecoveryOptions';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import type { RecordRow } from './stockroom';
-import { ScanLine, Check, MapPin, Package, Upload, Info, X } from 'lucide-react';
+import {
+  ScanLine,
+  Check,
+  MapPin,
+  Package,
+  Upload,
+  Info,
+  X,
+  Camera,
+  Share2,
+  Pencil,
+  RotateCcw,
+  Trash2,
+  ShieldCheck,
+  TriangleAlert,
+} from 'lucide-react';
 import {
   areas,
   categories,
@@ -15,6 +30,7 @@ import {
   orderReplies,
   readyAt,
   type ActivityTab,
+  type AccountProfile,
   type Reply,
   type ReplyOrder,
   type Post,
@@ -22,12 +38,18 @@ import {
   type Item,
   type Category,
 } from './model';
+import { specDiffWarnings } from './options';
 
+export type ActResult = { ok?: boolean; id?: string; ids?: string[] } | void;
 type Actions = {
-  act: (body: object, message: string, section?: ActivityTab) => Promise<void>;
+  act: (body: object, message: string, section?: ActivityTab) => Promise<ActResult>;
   busy: boolean;
   area: Area;
+  account?: AccountProfile | null;
+  uploadPhoto?: (postId: string, photo: { mime: string; data: string }) => Promise<void>;
+  toast?: (msg: string) => void;
 };
+
 function Contact({ initial }: { initial?: string }) {
   return (
     <label>
@@ -49,9 +71,33 @@ function values(e: FormEvent<HTMLFormElement>) {
   e.preventDefault();
   return Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
 }
-function options(options: readonly string[]) {
-  return options.map((o) => <option key={o}>{o}</option>);
+function options(opts: readonly string[]) {
+  return opts.map((o) => <option key={o}>{o}</option>);
 }
+
+async function resizeListingPhoto(file: File): Promise<{ mime: string; data: string; preview: string }> {
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 12 * 1024 ** 2) {
+    throw Error('Choose a JPG, PNG or WebP photo under 12 MB.');
+  }
+  const bmp = await createImageBitmap(file);
+  try {
+    const scale = Math.min(1, 1000 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(bmp.width * scale));
+    c.height = Math.max(1, Math.round(bmp.height * scale));
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(bmp, 0, 0, c.width, c.height);
+    const dataUrl = c.toDataURL('image/jpeg', 0.8);
+    const data = dataUrl.split(',')[1];
+    if (data.length > 880000) throw Error('Image is still too large after resize. Try a simpler crop.');
+    return { mime: 'image/jpeg', data, preview: dataUrl };
+  } finally {
+    bmp.close();
+  }
+}
+
 export function Publish({
   kind,
   area,
@@ -61,6 +107,8 @@ export function Publish({
   template,
   scan,
   fromStock,
+  account,
+  uploadPhoto,
 }: Actions & {
   scan: () => void;
   fromStock: RecordRow | null;
@@ -80,6 +128,8 @@ export function Publish({
   );
   const [name, setName] = useState(initial);
   const [manual, setManual] = useState(false);
+  const [photo, setPhoto] = useState<{ mime: string; data: string; preview: string } | null>(null);
+
   async function submit(e: FormEvent<HTMLFormElement>) {
     const v = values(e);
     const items = multi
@@ -97,8 +147,16 @@ export function Publish({
         ];
     setError('');
     try {
-      await act(
-        { action: 'publish', kind, items, company: v.company, area: v.area, contact: v.contact },
+      const res = await act(
+        {
+          action: 'publish',
+          kind,
+          items,
+          company: v.company,
+          area: v.area,
+          contact: v.contact,
+          stockroomId: stock && !multi ? fromStock?.id : undefined,
+        },
         stock
           ? items.length === 1
             ? 'Part listed'
@@ -106,8 +164,11 @@ export function Publish({
           : 'Request posted',
         stock ? 'My listings' : 'My requests',
       );
-    } catch (e) {
-      setError(message(e));
+      if (photo && !multi && res && 'id' in res && res.id && uploadPhoto) {
+        await uploadPhoto(res.id, { mime: photo.mime, data: photo.data }).catch(() => {});
+      }
+    } catch (err) {
+      setError(message(err));
     }
   }
   function change(i: number, patch: Partial<Item>) {
@@ -119,6 +180,7 @@ export function Publish({
         <div className="tabs">
           {['Single part', 'Import stock'].map((title, i) => (
             <button
+              type="button"
               className={multi === !!i ? 'active' : ''}
               key={title}
               onClick={() => {
@@ -136,8 +198,8 @@ export function Publish({
       )}
       {fromStock && !multi && (
         <p className="notice">
-          This creates a separate public listing. Your private location and notes stay in Stockroom.
-          Check the quantity before sharing.
+          <Info size={18} /> Linked to Stockroom record in {fromStock.location}. Private bin notes
+          stay hidden, and quantity updates sync between Stockroom and this open listing.
         </p>
       )}
       <form className="fields" onSubmit={submit}>
@@ -223,8 +285,8 @@ export function Publish({
                       if (f.size > 100000) throw Error('Choose a file under 100 KB.');
                       setCsv(await f.text());
                       setError('');
-                    } catch (e) {
-                      setError(message(e));
+                    } catch (err) {
+                      setError(message(err));
                     }
                   }}
                 />
@@ -245,8 +307,8 @@ export function Publish({
                   try {
                     setReview(parseStock(csv));
                     setError('');
-                  } catch (e) {
-                    setError(message(e));
+                  } catch (err) {
+                    setError(message(err));
                   }
                 }}
               >
@@ -333,6 +395,44 @@ export function Publish({
                 placeholder="Dimensions, voltage, brand or collection notes"
               />
             </label>
+            {uploadPhoto &&
+              (photo ? (
+                <div className="sg-photo-preview-box">
+                  <img src={photo.preview} alt="Selected part photo preview" />
+                  <div>
+                    <strong>Real photo attached</strong>
+                    <p className="hint">Resized client-side and stored with this post.</p>
+                  </div>
+                  <button
+                    type="button"
+                    className="icon"
+                    aria-label="Remove photo"
+                    onClick={() => setPhoto(null)}
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+              ) : (
+                <label className="file">
+                  <Camera size={18} />
+                  Add actual part photo (optional)
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!f) return;
+                      try {
+                        setError('');
+                        setPhoto(await resizeListingPhoto(f));
+                      } catch (err) {
+                        setError(message(err));
+                      }
+                    }}
+                  />
+                </label>
+              ))}
           </>
         )}
         {(!multi || review.length > 0) && (
@@ -342,6 +442,7 @@ export function Publish({
                 Company
                 <input
                   name="company"
+                  defaultValue={account?.company}
                   minLength={2}
                   required
                   maxLength={90}
@@ -350,15 +451,17 @@ export function Publish({
               </label>
               <label>
                 Industrial area
-                <select name="area" defaultValue={area}>
+                <select name="area" defaultValue={account?.area || area}>
                   {options(areas)}
                 </select>
               </label>
             </div>
-            <Contact />
+            <Contact initial={account?.phone || account?.email} />
             <p className="hint">
-              Your contact is shared only with the reply you accept. Manage this post from this
-              browser in My activity.
+              Your contact is shared only with the reply you accept.{' '}
+              {account
+                ? 'Signed in as ' + account.company + ' (syncs across devices).'
+                : 'Manage this post from this browser in My activity.'}
             </p>
           </>
         )}
@@ -383,7 +486,7 @@ export function Publish({
   );
 }
 
-function Quote({ reply }: { reply: Reply }) {
+function Quote({ reply, request }: { reply: Reply; request?: Post }) {
   if (!reply.offer) return null;
   const { totalInr } = reply.offer;
   const when = new Date(readyAt(reply)!).toLocaleString('en-IN', {
@@ -393,12 +496,33 @@ function Quote({ reply }: { reply: Reply }) {
     hour: 'numeric',
     minute: '2-digit',
   });
+  const warnings =
+    reply.offer.alternative && request
+      ? specDiffWarnings(request, {
+          name: request.name,
+          code: reply.offer.alternative.part,
+          details: reply.offer.alternative.difference,
+        })
+      : [];
   return (
     <>
       {reply.offer.alternative && (
         <div className="sg-alt">
           <strong>Alternative · {reply.offer.alternative.part}</strong>
-          <p>{reply.offer.alternative.difference}</p>Verify fit before accepting.
+          <p>{reply.offer.alternative.difference}</p>
+          {warnings.length > 0 && (
+            <div className="sg-diff-pills">
+              {warnings.map((w) => (
+                <span
+                  key={w}
+                  className={/safety|voltage|current/i.test(w) ? 'sg-pill-danger' : 'sg-pill-warn'}
+                >
+                  <TriangleAlert size={13} /> {w}
+                </span>
+              ))}
+            </div>
+          )}
+          <small>Verify fit before accepting.</small>
         </div>
       )}
       <div className="quote">
@@ -415,28 +539,42 @@ function Quote({ reply }: { reply: Reply }) {
 
 function OfferForm({
   p,
+  existingReply,
   stockMatches,
   submit,
   busy,
+  error,
+  onCancel,
 }: {
   p: Post;
+  existingReply?: Reply;
   stockMatches: Post[];
   submit: (body: object, msg: string) => Promise<void>;
   busy: boolean;
+  error: string;
+  onCancel?: () => void;
 }) {
-  const [alternate, setAlternate] = useState(false);
+  const [alternate, setAlternate] = useState(Boolean(existingReply?.offer?.alternative));
+  const [altPart, setAltPart] = useState(existingReply?.offer?.alternative?.part || '');
+  const [altDiff, setAltDiff] = useState(existingReply?.offer?.alternative?.difference || '');
   const [source, setSource] = useState('');
   const [preview, setPreview] = useState<Reply | null>(null);
   const item = stockMatches.find((m) => m.id === source);
   const part = item || p;
   const draft =
+    existingReply?.message ||
     'I can supply ' +
-    p.quantity +
-    ' × ' +
-    part.name +
-    (part.code ? ' (' + part.code + ')' : '') +
-    (item ? ' from ' + item.area + ', condition: ' + item.condition : '') +
-    '.';
+      p.quantity +
+      ' × ' +
+      part.name +
+      (part.code ? ' (' + part.code + ')' : '') +
+      (item ? ' from ' + item.area + ', condition: ' + item.condition : '') +
+      '.';
+  const liveWarnings =
+    alternate && (altPart.trim() || altDiff.trim())
+      ? specDiffWarnings(p, { name: p.name, code: altPart, details: altDiff })
+      : [];
+
   function send(e: FormEvent<HTMLFormElement>) {
     const v = values(e);
     const offer = {
@@ -455,14 +593,32 @@ function OfferForm({
       });
       return;
     }
-    submit(
-      { action: 'reply', post: p.id, name: v.name, contact: v.contact, message: v.message, offer },
-      'Offer sent',
+    void submit(
+      existingReply
+        ? {
+            action: 'edit-reply',
+            post: p.id,
+            reply: existingReply.id,
+            name: v.name,
+            contact: v.contact,
+            message: v.message,
+            offer,
+          }
+        : {
+            action: 'reply',
+            post: p.id,
+            name: v.name,
+            contact: v.contact,
+            message: v.message,
+            offer,
+          },
+      existingReply ? 'Offer updated' : 'Offer sent',
     );
   }
+
   return (
     <form className="fields" onSubmit={send} onChange={() => setPreview(null)}>
-      <h3>{p.demo ? 'Practise an offer' : 'Offer this part'}</h3>
+      <h3>{existingReply ? 'Edit your offer' : p.demo ? 'Practise an offer' : 'Offer this part'}</h3>
       <label>
         Offer type
         <select
@@ -485,6 +641,8 @@ function OfferForm({
               required
               minLength={2}
               maxLength={90}
+              value={altPart}
+              onChange={(e) => setAltPart(e.target.value)}
               placeholder="Model or catalogue code"
             />
           </label>
@@ -496,15 +654,29 @@ function OfferForm({
               minLength={5}
               maxLength={300}
               rows={3}
+              value={altDiff}
+              onChange={(e) => setAltDiff(e.target.value)}
               placeholder="What differs? Include specifications and any checks needed."
             />
           </label>
+          {liveWarnings.length > 0 && (
+            <div className="sg-diff-pills" role="status">
+              {liveWarnings.map((w) => (
+                <span
+                  key={w}
+                  className={/safety|voltage|current/i.test(w) ? 'sg-pill-danger' : 'sg-pill-warn'}
+                >
+                  <TriangleAlert size={13} /> {w}
+                </span>
+              ))}
+            </div>
+          )}
           <p className="hint">
-            Quote for all {p.quantity} units. The requester must check suitability.
+            Quote for all {p.quantity} units. The requester must verify suitability.
           </p>
         </>
       )}
-      {!alternate && stockMatches.length > 0 && (
+      {!alternate && !existingReply && stockMatches.length > 0 && (
         <label>
           Draft from my stock
           <select value={source} onChange={(e) => setSource(e.target.value)}>
@@ -517,24 +689,33 @@ function OfferForm({
           </select>
         </label>
       )}
-      {item && (
-        <p className="hint">
-          Check the fit and contact below. An offer does not reserve or reduce this listing.
-        </p>
-      )}
       {!p.demo && (
         <div className="pair" key={source}>
           <label>
             Your company
-            <input name="name" defaultValue={item?.company} minLength={2} maxLength={90} required />
+            <input
+              name="name"
+              defaultValue={existingReply?.name || item?.company}
+              minLength={2}
+              maxLength={90}
+              required
+            />
           </label>
-          <Contact initial={item?.contact} />
+          <Contact initial={existingReply?.contact || item?.contact} />
         </div>
       )}
       <div className="pair">
         <label>
           Ready in (minutes)
-          <input name="minutes" type="number" min={0} max={10080} required placeholder="e.g. 30" />
+          <input
+            name="minutes"
+            type="number"
+            min={0}
+            max={10080}
+            defaultValue={existingReply?.offer?.readyMinutes}
+            required
+            placeholder="e.g. 30"
+          />
         </label>
         <label>
           Total ₹ (optional)
@@ -543,6 +724,7 @@ function OfferForm({
             type="number"
             min={0}
             max={999999999}
+            defaultValue={existingReply?.offer?.totalInr ?? ''}
             placeholder="All requested units"
           />
         </label>
@@ -552,13 +734,18 @@ function OfferForm({
         <textarea
           key={'draft-' + source + alternate}
           name="message"
-          defaultValue={alternate ? '' : draft}
+          defaultValue={alternate ? altDiff || '' : draft}
           minLength={2}
           maxLength={500}
           rows={3}
           required
         />
       </label>
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
       <p className="hint">
         {p.demo
           ? 'Preview only. Nothing is sent or saved.'
@@ -566,13 +753,20 @@ function OfferForm({
             p.company +
             ' receives your message and contact. Check Sent replies for confirmation.'}
       </p>
-      <button className="btn primary" disabled={busy}>
-        {p.demo ? 'Preview offer' : 'Send offer'}
-      </button>
+      <div className="actions">
+        <button className="btn primary" disabled={busy}>
+          {existingReply ? 'Save offer' : p.demo ? 'Preview offer' : 'Send offer'}
+        </button>
+        {onCancel && (
+          <button type="button" className="btn outline" onClick={onCancel}>
+            Cancel
+          </button>
+        )}
+      </div>
       {preview && (
         <div className="reply" role="status">
           <strong>Sample preview · Not sent</strong>
-          <Quote reply={preview} />
+          <Quote reply={preview} request={p} />
           <p>{preview.message}</p>
         </div>
       )}
@@ -593,6 +787,7 @@ export function Detail({
   directOffer,
   listStock,
   open,
+  toast,
 }: Actions & {
   p: Post;
   matches: Post[];
@@ -606,30 +801,84 @@ export function Detail({
 }) {
   const [error, setError] = useState('');
   const [respond, setRespond] = useState(directOffer);
+  const [editingPost, setEditingPost] = useState(false);
+  const [editingReply, setEditingReply] = useState(false);
   const [order, setOrder] = useState<ReplyOrder>('Newest');
   const [confirm, setConfirm] = useState('');
+  const [reserveQty, setReserveQty] = useState(p.quantity);
   const stock = p.kind === 'stock';
   const chosen = p.mine ? p.replies.find((r) => r.id === p.accepted) : undefined;
-  const photo = picture(p.category);
+  const myReservation = !p.mine ? p.reservations?.[0] : undefined;
+  const photoUrl = p.photo ? '/api/media/' + p.id : picture(p.category);
+  const shareUrl =
+    typeof window !== 'undefined' && !p.demo
+      ? window.location.origin + (stock ? '/parts/' : '/requests/') + p.id
+      : '';
+
   async function submit(body: object, msg: string) {
     setError('');
     try {
       await act(body, msg, !p.mine ? 'Sent replies' : stock ? 'My listings' : 'My requests');
+      setEditingPost(false);
+      setEditingReply(false);
+      setConfirm('');
     } catch (e) {
       setError(message(e));
     }
   }
+
+  function copyLink() {
+    if (!shareUrl) return;
+    void navigator.clipboard?.writeText(shareUrl).then(
+      () => toast?.('Link copied to clipboard'),
+      () => toast?.(shareUrl),
+    );
+  }
+
   return (
     <div className="details">
       <div className="part-head">
-        {photo ? <img src={photo} alt="" /> : <Package />}
+        {photoUrl ? (
+          <img src={photoUrl} alt={p.photo ? p.name + ' uploaded photo' : ''} />
+        ) : (
+          <Package />
+        )}
         <div>
           <span className="code">{p.code || p.category}</span>
           <h3>{p.name}</h3>
-          <p>{p.company}</p>
+          <p>
+            {p.company}{' '}
+            {p.gstin && (
+              <span className="sg-verified-inline">
+                <ShieldCheck size={14} /> GSTIN
+              </span>
+            )}
+          </p>
         </div>
         {save}
       </div>
+
+      {!p.demo && shareUrl && (
+        <div className="sg-share-bar">
+          <button type="button" className="btn outline" onClick={copyLink}>
+            <Share2 size={14} /> Copy link
+          </button>
+          <a
+            className="btn outline"
+            target="_blank"
+            rel="noreferrer"
+            href={
+              'https://wa.me/?text=' +
+              encodeURIComponent(
+                `SpareGrid Nagpur (${stock ? 'Stock' : 'Urgent Request'}): ${p.name}${p.code ? ' ' + p.code : ''} × ${p.quantity} in ${p.area} — ${shareUrl}`,
+              )
+            }
+          >
+            Share on WhatsApp
+          </a>
+        </div>
+      )}
+
       <p className="inline">
         <MapPin size={17} />
         {p.area} · {rangeLabel(distance(area, p))} from {area}
@@ -639,6 +888,7 @@ export function Detail({
           <dt>{stock ? 'Stock' : 'Needed'}</dt>
           <dd>
             {p.quantity} {p.quantity === 1 ? 'unit' : 'units'}
+            {p.originalQty && p.originalQty > p.quantity ? ` (of ${p.originalQty})` : ''}
           </dd>
         </div>
         <div>
@@ -651,6 +901,93 @@ export function Detail({
         </div>
       </dl>
       {p.details && <p>{p.details}</p>}
+
+      {p.mine && !p.closed && !p.accepted && editingPost && (
+        <form
+          className="fields"
+          onSubmit={(e) => {
+            const v = values(e);
+            void submit(
+              {
+                action: 'edit-post',
+                post: p.id,
+                name: v.name,
+                code: v.code,
+                category: v.category,
+                details: v.details,
+                quantity: Number(v.quantity),
+                condition: v.condition || p.condition,
+                urgency: v.urgency || p.urgency,
+              },
+              'Post updated',
+            );
+          }}
+        >
+          <h3>Edit {stock ? 'listing' : 'request'}</h3>
+          <label>
+            Part name
+            <input name="name" defaultValue={p.name} required minLength={2} maxLength={90} />
+          </label>
+          <div className="pair">
+            <label>
+              Part number
+              <input name="code" defaultValue={p.code} maxLength={64} />
+            </label>
+            <label>
+              Quantity
+              <input
+                name="quantity"
+                type="number"
+                min={1}
+                max={99999}
+                defaultValue={p.quantity}
+                required
+              />
+            </label>
+          </div>
+          <div className="pair">
+            <label>
+              Category
+              <select name="category" defaultValue={p.category}>
+                {options(categories)}
+              </select>
+            </label>
+            {stock ? (
+              <label>
+                Condition
+                <select name="condition" defaultValue={p.condition}>
+                  {options(conditions)}
+                </select>
+              </label>
+            ) : (
+              <label>
+                Urgency
+                <select name="urgency" defaultValue={p.urgency}>
+                  {options(urgencies)}
+                </select>
+              </label>
+            )}
+          </div>
+          <label>
+            Specifications
+            <textarea name="details" defaultValue={p.details} rows={2} maxLength={500} />
+          </label>
+          {error && (
+            <p role="alert" className="error">
+              {error}
+            </p>
+          )}
+          <div className="actions">
+            <button className="btn primary" disabled={busy}>
+              Save changes
+            </button>
+            <button type="button" className="btn outline" onClick={() => setEditingPost(false)}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+
       {!stock && p.mine && !p.accepted && !p.closed && (
         <Alternatives p={p} feed={feed} open={open} />
       )}
@@ -659,8 +996,8 @@ export function Detail({
           <p className="notice">
             <Info size={18} />
             {stock
-              ? 'Sample stock for demonstration. No supplier is connected to this listing.'
-              : 'Sample request. Practise an offer here or list your real stock for local buyers.'}
+              ? 'Preview listing for demonstration. No supplier is connected to this listing.'
+              : 'Preview request. Practise an offer here or list your real stock for local buyers.'}
           </p>
           {stock ? (
             <button className="btn dark" onClick={request}>
@@ -669,7 +1006,7 @@ export function Detail({
           ) : (
             <>
               {respond ? (
-                <OfferForm p={p} stockMatches={[]} submit={submit} busy={busy} />
+                <OfferForm p={p} stockMatches={[]} submit={submit} busy={busy} error={error} />
               ) : (
                 <button className="btn primary" onClick={() => setRespond(true)}>
                   Try an offer
@@ -684,10 +1021,25 @@ export function Detail({
       ) : (
         <>
           <p className="hint">
-            Illustrative photo. Confirm part number, fit and condition before arranging pickup.
+            {p.photo
+              ? 'Uploaded photo. Confirm part number, fit and condition before arranging pickup.'
+              : 'Illustrative category image. Confirm part number, fit and condition before arranging pickup.'}
           </p>
           {p.closed ? (
-            <div className="notice">Closed · {new Date(p.closed).toLocaleDateString('en-IN')}</div>
+            <div className="notice">
+              Closed · {new Date(p.closed).toLocaleDateString('en-IN')}
+              {p.mine && !p.accepted && (
+                <button
+                  type="button"
+                  className="link"
+                  style={{ marginLeft: 'auto' }}
+                  disabled={busy}
+                  onClick={() => void submit({ action: 'reopen', post: p.id }, 'Post reopened')}
+                >
+                  <RotateCcw size={14} /> Reopen
+                </button>
+              )}
+            </div>
           ) : p.accepted ? (
             <div className="notice">
               {chosen || p.contact ? (
@@ -700,7 +1052,30 @@ export function Detail({
                 'Another reply was selected.'
               )}
             </div>
+          ) : myReservation ? (
+            <div className="notice">
+              <div>
+                <strong>Partial reservation confirmed · {myReservation.quantity} units</strong>
+                <br />
+                Contact {p.company} at {p.contact}
+              </div>
+            </div>
           ) : null}
+
+          {p.mine && p.reservations && p.reservations.length > 0 && (
+            <div className="suggestions">
+              <h3>Confirmed partial reservations</h3>
+              {p.reservations.map((res) => (
+                <div className="reply" key={res.id}>
+                  <strong>
+                    {res.name} · {res.quantity} units reserved
+                  </strong>
+                  {res.contact && <p>{res.contact}</p>}
+                </div>
+              ))}
+            </div>
+          )}
+
           {matches.length > 0 && (
             <div className="suggestions">
               <h3>Possible stock matches</h3>
@@ -722,6 +1097,11 @@ export function Detail({
           )}
           {p.mine ? (
             <>
+              {!p.closed && !p.accepted && !editingPost && (
+                <button type="button" className="btn outline" onClick={() => setEditingPost(true)}>
+                  <Pencil size={15} /> Edit {stock ? 'listing' : 'request'}
+                </button>
+              )}
               <h3>Replies ({p.replies.length})</h3>
               {!p.replies.length && (
                 <p>
@@ -747,11 +1127,17 @@ export function Detail({
               {orderReplies(p.replies, order).map((r) => (
                 <div className="reply" id={'offer-' + r.id} key={r.id}>
                   <strong>{r.name}</strong>
-                  <Quote reply={r} />
+                  <Quote reply={r} request={p} />
                   <p>{r.message}</p>
                   <p>{r.contact}</p>
                   {!p.closed && !p.accepted && (
-                    <button className="link" onClick={() => setConfirm(r.id)}>
+                    <button
+                      className="link"
+                      onClick={() => {
+                        setReserveQty(p.quantity);
+                        setConfirm(r.id);
+                      }}
+                    >
                       Accept reply
                     </button>
                   )}
@@ -773,13 +1159,38 @@ export function Detail({
                         only after checking fit and ratings.
                       </p>
                     )}
+                    {confirm !== 'close' && stock && p.quantity > 1 && (
+                      <div className="fields">
+                        <label>
+                          Units to reserve (remaining stay listed)
+                          <input
+                            type="number"
+                            min={1}
+                            max={p.quantity}
+                            value={reserveQty}
+                            onChange={(e) =>
+                              setReserveQty(
+                                Math.min(p.quantity, Math.max(1, Number(e.target.value) || 1)),
+                              )
+                            }
+                          />
+                        </label>
+                      </div>
+                    )}
                     <p>
                       {confirm === 'close'
-                        ? 'Close this post and remove it from search? This cannot be undone.'
-                        : 'Share your contact with ' +
-                          p.replies.find((r) => r.id === confirm)?.name +
-                          ' and reserve this post? The post will leave search.'}
+                        ? 'Close this post and remove it from search? You can reopen it later if unclaimed.'
+                        : stock && reserveQty < p.quantity
+                          ? `Reserve ${reserveQty} unit(s) for ${p.replies.find((r) => r.id === confirm)?.name} and keep ${p.quantity - reserveQty} unit(s) open on the board?`
+                          : 'Share your contact with ' +
+                            p.replies.find((r) => r.id === confirm)?.name +
+                            ' and reserve this post? The post will leave search.'}
                     </p>
+                    {error && (
+                      <p role="alert" className="error">
+                        {error}
+                      </p>
+                    )}
                     <div className="actions">
                       <button className="btn outline" onClick={() => setConfirm('')}>
                         Cancel
@@ -789,10 +1200,17 @@ export function Detail({
                         className="btn dark"
                         onClick={() =>
                           confirm === 'close'
-                            ? submit({ action: 'close', post: p.id }, 'Post closed')
-                            : submit(
-                                { action: 'accept', post: p.id, reply: confirm },
-                                'Reply accepted',
+                            ? void submit({ action: 'close', post: p.id }, 'Post closed')
+                            : void submit(
+                                {
+                                  action: 'accept',
+                                  post: p.id,
+                                  reply: confirm,
+                                  quantity: stock ? reserveQty : undefined,
+                                },
+                                stock && reserveQty < p.quantity
+                                  ? `Reserved ${reserveQty} units`
+                                  : 'Reply accepted',
                               )
                         }
                       >
@@ -807,22 +1225,73 @@ export function Detail({
                 ))}
             </>
           ) : p.replies.length ? (
-            <div className="reply">
-              <strong>{stock ? 'Your reply' : 'Your offer'}</strong>
-              <Quote reply={p.replies[0]} />
-              <p>{p.replies[0].message}</p>
-              {!p.accepted && !p.closed && <p>Waiting for the owner to confirm.</p>}
-            </div>
+            editingReply && !p.accepted && !p.closed && !stock ? (
+              <OfferForm
+                p={p}
+                existingReply={p.replies[0]}
+                stockMatches={[]}
+                submit={submit}
+                busy={busy}
+                error={error}
+                onCancel={() => setEditingReply(false)}
+              />
+            ) : (
+              <div className="reply">
+                <strong>{stock ? 'Your reply' : 'Your offer'}</strong>
+                <Quote reply={p.replies[0]} request={p} />
+                <p>{p.replies[0].message}</p>
+                {!p.accepted && !p.closed && (
+                  <>
+                    <p>Waiting for the owner to confirm.</p>
+                    {error && (
+                      <p role="alert" className="error">
+                        {error}
+                      </p>
+                    )}
+                    <div className="actions">
+                      {!stock && (
+                        <button
+                          type="button"
+                          className="btn outline"
+                          onClick={() => setEditingReply(true)}
+                        >
+                          <Pencil size={14} /> Edit offer
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn outline"
+                        disabled={busy}
+                        onClick={() =>
+                          void submit(
+                            { action: 'withdraw-reply', post: p.id, reply: p.replies[0].id },
+                            'Reply withdrawn',
+                          )
+                        }
+                      >
+                        <Trash2 size={14} /> Withdraw
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            )
           ) : (
             !p.closed &&
             !p.accepted &&
             (respond && !stock ? (
-              <OfferForm p={p} stockMatches={stockMatches} submit={submit} busy={busy} />
+              <OfferForm
+                p={p}
+                stockMatches={stockMatches}
+                submit={submit}
+                busy={busy}
+                error={error}
+              />
             ) : respond ? (
               <form
                 className="fields"
                 onSubmit={(e) =>
-                  submit({ action: 'reply', post: p.id, ...values(e) }, 'Reply sent')
+                  void submit({ action: 'reply', post: p.id, ...values(e) }, 'Reply sent')
                 }
               >
                 <label>
@@ -841,6 +1310,11 @@ export function Detail({
                     placeholder="Quantity needed and pickup time"
                   />
                 </label>
+                {error && (
+                  <p role="alert" className="error">
+                    {error}
+                  </p>
+                )}
                 <p className="hint">
                   Your message and contact details will go to {p.company}. Check My activity in this
                   browser for confirmation.
@@ -868,11 +1342,6 @@ export function Detail({
             )
           }
         />
-      )}
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
       )}
     </div>
   );

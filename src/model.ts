@@ -40,6 +40,14 @@ export type Reply = {
   contact: string;
   created: number;
 };
+export type Reservation = {
+  id: string;
+  replyId: string;
+  quantity: number;
+  name: string;
+  contact?: string;
+  created: number;
+};
 export type Post = Item & {
   id: string;
   kind: 'stock' | 'request';
@@ -53,6 +61,38 @@ export type Post = Item & {
   replies: Reply[];
   demo?: boolean;
   km?: number;
+  photo?: boolean;
+  gstin?: string;
+  verifiedAccount?: boolean;
+  originalQty?: number;
+  stockroomId?: string;
+  reservations?: Reservation[];
+};
+export type AccountProfile = {
+  id: string;
+  email: string;
+  company: string;
+  area: Area;
+  phone: string;
+  gstin: string;
+  verified: boolean;
+};
+export type AlertItem = {
+  id: string;
+  kind: string;
+  postId: string;
+  title: string;
+  body: string;
+  readAt: number | null;
+  created: number;
+};
+export const areaCoords: Record<Area, { lat: number; lng: number; x: number; y: number }> = {
+  'Hingna MIDC': { lat: 21.106, lng: 78.983, x: 26, y: 58 },
+  'Butibori MIDC': { lat: 20.933, lng: 78.999, x: 35, y: 84 },
+  MIHAN: { lat: 21.061, lng: 79.051, x: 47, y: 67 },
+  Wadi: { lat: 21.158, lng: 78.992, x: 28, y: 39 },
+  Kalamna: { lat: 21.157, lng: 79.152, x: 76, y: 35 },
+  'Nagpur Central': { lat: 21.145, lng: 79.088, x: 58, y: 45 },
 };
 
 // Approximate distances between industrial areas, only for sorting and shortlisting.
@@ -107,6 +147,35 @@ export function match(post: Post, query: string) {
         (w) => w.includes(t) || (t.length > 4 && t.endsWith('s') && w.includes(t.slice(0, -1))),
       ),
     );
+}
+function editDistance(a: string, b: string): number {
+  if (Math.abs(a.length - b.length) > 2) return 3;
+  const prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    let diag = prev[0];
+    prev[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const tmp = prev[j];
+      prev[j] = Math.min(prev[j] + 1, prev[j - 1] + 1, diag + (a[i - 1] === b[j - 1] ? 0 : 1));
+      diag = tmp;
+    }
+  }
+  return prev[b.length];
+}
+export function fuzzyMatch(post: Post, query: string) {
+  const q = words(query);
+  if (q.length < 4) return false;
+  if (match(post, query)) return true;
+  const tokens = words(
+    [post.name, post.code, post.category, post.company, post.area, post.details].join(' '),
+  )
+    .split(' ')
+    .filter((t) => t.length >= 3);
+  return q.split(' ').every((term) => {
+    if (term.length < 4) return tokens.some((w) => w.includes(term));
+    const maxDist = term.length >= 7 ? 2 : 1;
+    return tokens.some((w) => w.includes(term) || editDistance(term, w) <= maxDist);
+  });
 }
 export function inferCategory(name: string): Category {
   const matchers = [

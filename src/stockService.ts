@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { workspaceOwner, type Database } from './service.ts';
+import { workspaceOwner, type Database, type Query } from './service.ts';
 import { categories } from './model.ts';
 import { fold, identity } from './stockroom.ts';
 
@@ -42,9 +42,9 @@ const visionRows = z.object({
 function send(data: unknown, status = 200) {
   return Response.json(data, { status, headers: { 'Cache-Control': 'private, no-store' } });
 }
-async function inspect(image: string, model: string) {
+async function inspect(image: string, model: string, endpoint: string) {
   try {
-    const result = await fetch('http://127.0.0.1:11434/api/chat', {
+    const result = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       signal: AbortSignal.timeout(90000),
@@ -76,8 +76,14 @@ async function inspect(image: string, model: string) {
     );
   }
 }
-export async function stockroom(req: Request, db: Database, model = '') {
-  const owner = await workspaceOwner(req);
+export async function stockroom(
+  req: Request,
+  db: Database,
+  model = '',
+  signedInOwner?: string,
+  visionUrl = process.env.SPAREGRID_VISION_URL || 'http://127.0.0.1:11434/api/chat',
+) {
+  const owner = await workspaceOwner(req, signedInOwner);
   if (!owner) return send({ error: 'Missing workspace key.' }, 401);
   if (req.method === 'GET') {
     const rows = await db.read<{ id: string; record: string; verified: number; revision: number }>([
@@ -95,7 +101,7 @@ export async function stockroom(req: Request, db: Database, model = '') {
     return send({ error: 'Check part details, quantity, location and verification.' }, 400);
   const a = parsed.data;
   if (a.action === 'inspect')
-    return model ? inspect(a.image, model) : send({ error: 'Vision is disabled.' }, 403);
+    return model ? inspect(a.image, model, visionUrl) : send({ error: 'Vision is disabled.' }, 403);
   let changes;
   if (a.action === 'remove') {
     changes = await db.write([
@@ -107,25 +113,44 @@ export async function stockroom(req: Request, db: Database, model = '') {
       return send({ error: 'Use letters or numbers in the part name, code and location.' }, 400);
     const values = [identity(e), JSON.stringify(e), Date.now()];
     try {
-      changes =
-        a.action === 'add'
-          ? await db.write([
-              [
-                'INSERT INTO stockroom (id,owner,identity_key,record,verified) VALUES (?,?,?,?,?)',
-                crypto.randomUUID(),
-                owner,
-                ...values,
-              ],
-            ])
-          : await db.write([
-              [
-                'UPDATE stockroom SET identity_key=?,record=?,verified=?,revision=revision+1 WHERE id=? AND owner=? AND revision=?',
-                ...values,
-                a.id,
-                owner,
-                a.revision,
-              ],
-            ]);
+      if (a.action === 'add') {
+        changes = await db.write([
+          [
+            'INSERT INTO stockroom (id,owner,identity_key,record,verified) VALUES (?,?,?,?,?)',
+            crypto.randomUUID(),
+            owner,
+            ...values,
+          ],
+        ]);
+      } else {
+        const queries: Query[] = [
+          [
+            'UPDATE stockroom SET identity_key=?,record=?,verified=?,revision=revision+1 WHERE id=? AND owner=? AND revision=?',
+            ...values,
+            a.id,
+            owner,
+            a.revision,
+          ],
+        ];
+        // Sync updated stockroom quantity to any linked open marketplace listing owned by this workspace.
+        const linked = await db.read<{ post_id: string; body: string }>([
+          `SELECT p.id AS post_id, p.body FROM post_meta m JOIN posts p ON p.id=m.post_id
+           WHERE m.stockroom_id=? AND m.owner=? AND p.owner=? AND p.kind='stock' AND p.closed IS NULL AND p.accepted IS NULL`,
+          a.id,
+          owner,
+          owner,
+        ]);
+        for (const row of linked) {
+          const bodyObj = JSON.parse(row.body);
+          queries.push([
+            'UPDATE posts SET body=? WHERE id=? AND owner=? AND closed IS NULL AND accepted IS NULL',
+            JSON.stringify({ ...bodyObj, quantity: e.quantity, name: e.name, code: e.code, category: e.category }),
+            row.post_id,
+            owner,
+          ]);
+        }
+        changes = await db.write(queries);
+      }
     } catch (e) {
       if (e instanceof Error && e.message.includes('UNIQUE constraint'))
         return send(

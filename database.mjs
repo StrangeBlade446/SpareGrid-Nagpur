@@ -12,6 +12,7 @@ export function database(path) {
     db.exec('PRAGMA user_version = 1; COMMIT;');
   }
   db.exec(readFileSync(new URL('./stockroom.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('./extensions.sql', import.meta.url), 'utf8'));
   return {
     async read([sql, ...params]) {
       return db.prepare(sql).all(...params);
